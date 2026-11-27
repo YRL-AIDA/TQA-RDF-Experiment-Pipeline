@@ -1,0 +1,17 @@
+models:
+  - name: local-model
+    base_url: http://localhost:8000/v1
+    model: REPLACE_WITH_MODEL_ID
+    api_key_env: LOCAL_LLM_API_KEY
+    temperature: 0
+    max_tokens: 2048
+    timeout_seconds: 120
+    enabled: false
+  - name: remote-model
+    base_url: https://example.org/v1
+    model: REPLACE_WITH_MODEL_ID
+    api_key_env: REMOTE_LLM_API_KEY
+    temperature: 0
+    max_tokens: 2048
+    timeout_seconds: 120
+    enabled: false

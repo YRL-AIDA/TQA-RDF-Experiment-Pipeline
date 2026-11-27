@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+.pytest_cache/
+config/models.yaml
+outputs/*
+!outputs/.gitkeep
+*.pyc
+.env
