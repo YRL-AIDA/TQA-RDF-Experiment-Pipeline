@@ -3,19 +3,23 @@ import hashlib
 import json
 import os
 import random
+import re
 import shutil
 import subprocess
 import tempfile
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from openpyxl import load_workbook
 from rdflib import Graph
+import requests
 
 from .common import digest
 from .manifest import normalize_structure, table_id
 
 REPO = 'https://github.com/YRL-AIDA/GUTS-Agent-Framework.git'
+REALHITBENCH = 'https://huggingface.co/datasets/spzy/RealHiTBench'
 RES = Path(__file__).with_name('resources')
 
 def git(root, *args):
@@ -128,7 +132,25 @@ def build(root, dest, xlsx_dir, ttl_dir, qa_path, seed, test_size):
         lines(dest/'test.jsonl', test_rows)
     return report
 
+def download_realhitbench_workbooks(folder, revision, table_ids):
+    folder.mkdir()
+
+    def download(key):
+        response = requests.get(f'{REALHITBENCH}/resolve/{revision}/tables/{key}.xlsx', timeout=60)
+        if response.status_code == 404:
+            return  # The audit reports the missing workbook against its TTL.
+        response.raise_for_status()
+        (folder / f'{key}.xlsx').write_bytes(response.content)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for _ in pool.map(download, sorted(table_ids)):
+            pass
+
+
 def prepare(args):
+    workbook_revision = getattr(args, 'realhitbench_ref', None)
+    if workbook_revision and not re.fullmatch(r'[0-9a-f]{40}', workbook_revision):
+        raise SystemExit('--realhitbench-ref requires a full 40-character commit SHA.')
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
@@ -138,11 +160,18 @@ def prepare(args):
         git(root, 'fetch', '-q', '--depth=1', '--', args.repo, args.ref)
         git(root, 'checkout', '-q', '--detach', 'FETCH_HEAD')
         sha = git(root, 'rev-parse', 'HEAD')
+        xlsx_dir = args.xlsx_dir
+        if workbook_revision:
+            xlsx_dir = '.realhitbench-xlsx'
+            table_ids = index(root, args.ttl_dir, '.ttl')
+            download_realhitbench_workbooks(root / xlsx_dir, workbook_revision, table_ids)
         dest = Path(tmp)/'snapshot'
         dest.mkdir()
-        report = build(root, dest, args.xlsx_dir, args.ttl_dir, args.qa_path, args.seed, args.test_tables)
-        report.update(repository=args.repo, commit=sha, xlsx_dir=args.xlsx_dir, ttl_dir=args.ttl_dir,
+        report = build(root, dest, xlsx_dir, args.ttl_dir, args.qa_path, args.seed, args.test_tables)
+        report.update(repository=args.repo, commit=sha, xlsx_dir=xlsx_dir, ttl_dir=args.ttl_dir,
                       qa_path=args.qa_path, seed=args.seed, requested_test_tables=args.test_tables)
+        if workbook_revision:
+            report.update(xlsx_repository=REALHITBENCH, xlsx_commit=workbook_revision, xlsx_dir='tables')
         write(dest/'audit.json', report)
         fingerprint = digest(dest/'audit.json')[:16]
         target = out / f'{sha[:12]}-{fingerprint}'
@@ -153,5 +182,5 @@ def prepare(args):
                 raise
         print(target/'audit.json')
         if not report['ready']:
-            raise SystemExit('Corpus blocked. See audit.json. Supply original unannotated workbooks in GitHub.')
+            raise SystemExit('Corpus blocked. See audit.json for missing, invalid or annotated files.')
         print(target/'test.jsonl', target/'full.jsonl', sep='\n')

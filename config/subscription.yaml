@@ -1,0 +1,5 @@
+models:
+  - name: chatgpt-gpt-6.2-sol
+    model: gpt-6.2-sol
+    transport: codex-subscription
+    enabled: true

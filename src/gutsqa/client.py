@@ -2,6 +2,9 @@ import os,requests,time
 class ChatClient:
     def __init__(self,config):self.cfg=config
     def chat(self,messages,tools=None,seed=None):
+        if self.cfg.get('transport') == 'codex-subscription':
+            from .subscription import chat
+            return chat(self.cfg, messages, tools)
         c=self.cfg;url=c['base_url'].rstrip('/')+'/chat/completions'
         payload={'model':c['model'],'messages':messages,'temperature':c.get('temperature',0),'max_tokens':c.get('max_tokens',2048)}
         if tools:payload['tools']=tools;payload['tool_choice']='auto'

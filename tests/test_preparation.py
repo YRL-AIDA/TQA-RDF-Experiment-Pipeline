@@ -1,7 +1,25 @@
 import json
 from openpyxl import Workbook
+from gutsqa import sync_data
 from gutsqa.sync_data import build
 from gutsqa.runner import run, ChatClient
+
+
+def test_download_realhitbench_workbooks_uses_pinned_matching_files(tmp_path, monkeypatch):
+    revision = 'a' * 40
+
+    def get(url, timeout):
+        assert url.startswith(f'{sync_data.REALHITBENCH}/resolve/{revision}/tables/')
+        response = sync_data.requests.Response()
+        response.status_code = 200 if url.endswith('/test-table01.xlsx') else 404
+        response._content = b'unchanged workbook bytes'
+        return response
+
+    monkeypatch.setattr(sync_data.requests, 'get', get)
+    folder = tmp_path / 'xlsx'
+    sync_data.download_realhitbench_workbooks(folder, revision, ['test-table01', 'test-table02'])
+    assert (folder / 'test-table01.xlsx').read_bytes() == b'unchanged workbook bytes'
+    assert not (folder / 'test-table02.xlsx').exists()
 
 def test_build_to_run_and_resume(tmp_path, monkeypatch):
     for folder in ['xlsx','ttl','snapshot']:

@@ -12,6 +12,7 @@ def main():
     a.add_argument('--xlsx-dir',default='data/xlsx')
     a.add_argument('--ttl-dir',default='data/ground_truth')
     a.add_argument('--qa-path',default='data/qa_pairs/QA_final.json')
+    a.add_argument('--realhitbench-ref', help='Use XLSX from this pinned RealHiTBench dataset commit')
     a.add_argument('--out',default='outputs/corpora')
     a.add_argument('--test-tables',type=int,default=5)
     a.add_argument('--seed',type=int,default=42)
